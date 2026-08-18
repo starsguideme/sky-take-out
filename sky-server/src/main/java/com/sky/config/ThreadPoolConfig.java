@@ -25,11 +25,11 @@ public class ThreadPoolConfig {
         //线程池关闭时会等待线程池中的所有线程都进行关闭后才会关闭
         TaskExecutor.setWaitForTasksToCompleteOnShutdown(true);
         TaskExecutor.setAwaitTerminationSeconds(60);
-
         TaskExecutor.initialize();
         return TaskExecutor;
      }
      @Bean(name="reportTaskExecutor")
+
      public ThreadPoolTaskExecutor reportTaskExecutor() {
          ThreadPoolTaskExecutor TaskExecutor = new ThreadPoolTaskExecutor();
          TaskExecutor.setCorePoolSize(2);
@@ -65,4 +65,24 @@ public class ThreadPoolConfig {
          TaskExecutor.initialize();
          return TaskExecutor;
      }
+     @Bean(name="stateTaskExecutor")
+        public ThreadPoolTaskExecutor stateTaskExecutor() {
+            ThreadPoolTaskExecutor TaskExecutor = new ThreadPoolTaskExecutor();
+            TaskExecutor.setCorePoolSize(2);
+            TaskExecutor.setMaxPoolSize(3);
+            TaskExecutor.setQueueCapacity(6);
+            TaskExecutor.setThreadNamePrefix("state-task-");
+            //使用拒绝策略。目的是当线程池的线程数达到最大值时，新的任务会被拒绝执行。CallerRunsPolicy策略会将任务回退到调用者线程中执行，从而减缓任务提交的速度。
+            TaskExecutor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+            //设置线程池的处于等待时期的活跃时间，超过这个时间，线程会被释放
+            TaskExecutor.setAllowCoreThreadTimeOut(true);
+            TaskExecutor.setKeepAliveSeconds(60);
+            //线程池关闭时会等待线程池中的所有线程都进行关闭后才会关闭
+            TaskExecutor.setWaitForTasksToCompleteOnShutdown(true);
+            TaskExecutor.setAwaitTerminationSeconds(60);
+            //初始化线程池
+            TaskExecutor.initialize();
+            return TaskExecutor;
+        }
+
 }

@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
@@ -36,10 +37,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -72,8 +70,9 @@ public class UserOrderServiceImpl implements UserOrderService {
     @Autowired
     @Qualifier("redisTemplate")
     private RedisTemplate redisTemplate;
-
-
+    @Autowired
+    @Qualifier("stateTaskExecutor")
+    private ThreadPoolTaskExecutor stateTaskExecutor;
     @Override
     @Transactional  // 添加事务注解
     public OrderSubmitVO submit(OrdersSubmitDTO ordersSubmitDTO) {
@@ -485,16 +484,32 @@ public class UserOrderServiceImpl implements UserOrderService {
      *
      * @return
      */
+    @Bean
     public OrderStatisticsVO statistics() {
-        //根据状态，分别查询出待接单、待派送、派送中的订单数量
-        Integer toBeConfirmed = userOrderMapper.countStatus(Orders.TO_BE_CONFIRMED);
-        Integer confirmed = userOrderMapper.countStatus(Orders.CONFIRMED);
-        Integer deliveryInProgress = userOrderMapper.countStatus(Orders.DELIVERY_IN_PROGRESS);
+//        //根据状态，分别查询出待接单、待派送、派送中的订单数量
+//        Integer toBeConfirmed = userOrderMapper.countStatus(Orders.TO_BE_CONFIRMED);
+//        Integer confirmed = userOrderMapper.countStatus(Orders.CONFIRMED);
+//        Integer deliveryInProgress = userOrderMapper.countStatus(Orders.DELIVERY_IN_PROGRESS);
+//        //将查询出的数据封装到orderStatisticsVO中响应
+//        OrderStatisticsVO orderStatisticsVO = new OrderStatisticsVO();
+//        orderStatisticsVO.setToBeConfirmed(toBeConfirmed);
+//        orderStatisticsVO.setConfirmed(confirmed);
+//        orderStatisticsVO.setDeliveryInProgress(deliveryInProgress);
+//        return orderStatisticsVO;
+        //使用异步编程的方式得到各个状态下的订单数量
+        CompletableFuture<Integer> toBeConfirmedFuture=CompletableFuture.supplyAsync(()->
+                userOrderMapper.countStatus(Orders.TO_BE_CONFIRMED),stateTaskExecutor);
+        CompletableFuture<Integer> confirmedFuture=CompletableFuture.supplyAsync(()->
+                userOrderMapper.countStatus(Orders.CONFIRMED),stateTaskExecutor);
+        CompletableFuture<Integer> deliveryInProgressFuture=CompletableFuture.supplyAsync(()->
+                userOrderMapper.countStatus(Orders.DELIVERY_IN_PROGRESS),stateTaskExecutor);
+        //等待三个任务完成并同时返回结果
+        CompletableFuture.allOf(toBeConfirmedFuture,confirmedFuture,deliveryInProgressFuture).join();
         //将查询出的数据封装到orderStatisticsVO中响应
-        OrderStatisticsVO orderStatisticsVO = new OrderStatisticsVO();
-        orderStatisticsVO.setToBeConfirmed(toBeConfirmed);
-        orderStatisticsVO.setConfirmed(confirmed);
-        orderStatisticsVO.setDeliveryInProgress(deliveryInProgress);
+        OrderStatisticsVO orderStatisticsVO=new OrderStatisticsVO();
+        orderStatisticsVO.setToBeConfirmed(toBeConfirmedFuture.join());
+        orderStatisticsVO.setConfirmed(confirmedFuture.join());
+        orderStatisticsVO.setDeliveryInProgress(deliveryInProgressFuture.join());
         return orderStatisticsVO;
     }
 
