@@ -157,6 +157,7 @@
             and order_time &lt;= #{time}
             and status = #{pendingPayment}
         </where>
+        limit 100
     </select>
     <select id="getTodayTurnOver" resultType="map">
         select date(order_time) as date,

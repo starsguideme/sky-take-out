@@ -43,7 +43,7 @@
 
     <select id="list" resultType="com.sky.entity.Category">
         select * from category
-        where status = 1
+         where status = 1
         <if test="type != null">
             and type = #{type}
         </if>

@@ -8,7 +8,10 @@ import com.sky.entity.Category;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
+
 import java.util.List;
+import java.util.Set;
 
 @Mapper
 public interface CategoryMapper {
@@ -50,4 +53,7 @@ public interface CategoryMapper {
      * @return
      */
     List<Category> list(Integer type);
+    //查询目标菜单名称的id，判断该菜单的状态，如果是停用或不存在则返回NULL并尝试删除这个缓存
+    @Select("select id from category where status = 1")
+    Set<Long> listEnableIds();
 }

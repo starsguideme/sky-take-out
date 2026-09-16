@@ -53,7 +53,7 @@ public class OrderTask {
         }
     }
     
-    @Scheduled(cron = "0 0 1 * * ?")
+    @Scheduled(cron = "0 0 2 * * ?")
     public void processDeliveryTask(){
         log.info("开始处理正在派送中的订单...{}", LocalDateTime.now());
         LocalDateTime time = LocalDateTime.now().plusMinutes(-60);
@@ -337,7 +337,7 @@ public class OrderTask {
     // 4. 设置过期时间 24 小时
     //
     // 代码框架：
-     @Scheduled(cron = "* 2 * * * ?") // 两小时执行一次
+     @Scheduled(cron = "* * 2 * * ?") // 两小时执行一次
     public void aggregateHourlyOrderStats() {
         //开始计算
         log.info("开始统计订单数据:{}", LocalDateTime.now());

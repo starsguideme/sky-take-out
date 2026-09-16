@@ -37,3 +37,23 @@ sky:
     admin-ttl: 7200000
     # 设置前端传递过来的令牌名称
     admin-token-name: token
+    # 设置用户登录时使用的秘钥
+    user-secret-key: itcastUser
+    user-ttl: 7200000
+    user-token-name: authentication
+  # ==================== 大模型（通义千问 / OpenAI 兼容接口） ====================
+  ai:
+    # API Key 到 https://bailian.console.aliyun.com/ 创建
+    # 推荐用环境变量注入：IDEA 运行配置 → Environment variables 里加 SKY_AI_API_KEY
+    # 本地临时调试也可以直接写死在下面这行（注意：千万不要提交到 Git）
+    # api-key: sk-你的key
+    api-key: ${SKY_AI_API_KEY:}
+    # 通义千问的 OpenAI 兼容模式地址
+    base-url: https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions
+    # 模型名称：qwen-turbo 更快更便宜，qwen-plus 效果更好
+    model: qwen-plus
+    connect-timeout: 5000
+    # 大模型是"边想边说"，读取超时不能设太短
+    read-timeout: 30000
+    temperature: 0.7
+    max-tokens: 800

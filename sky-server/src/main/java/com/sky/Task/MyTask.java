@@ -1,12 +1,16 @@
 package com.sky.Task;
-
+import com.sky.mapper.CategoryMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.util.Date;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -18,6 +22,8 @@ public class MyTask {
     
     @Autowired
     private RedisTemplate redisTemplate;
+    @Autowired
+    private CategoryMapper categoryMapper;
     
     @Scheduled(cron = "0 0 1 * * ?")//指定任务的执行时间
     public void executeTask() {
@@ -74,13 +80,44 @@ public class MyTask {
     // 2. 清理过期的限流数据
     // 3. 清理过期的临时订单
     // 提示：设置合理的 key 过期时间，或使用 DEL 命令手动清理
-    // @Scheduled(cron = "0 0 2 * * ?")
-    // public void cleanExpiredData() {
-    //     log.info("开始清理过期数据...");
-    //     // TODO: 实现数据清理逻辑
-    //     // Set<String> keys = redisTemplate.keys("verify_code:*");
-    //     // redisTemplate.delete(keys);
-    // }
+    @Scheduled(cron = "0 */5 * * * *")
+     public void cleanExpiredData() {
+         log.info("开始清理过期数据...");
+         // TODO: 实现数据清理逻辑
+         //记录删除了多少个脏缓存
+         int deletedCount=0;
+         //先将数据库中的数据分装进内存中，然后再从内存中进行数据的比对，删除脏缓存
+         Set<Long>validCategory= categoryMapper.listEnableIds();
+         //从数据库中进行字段扫描匹配，查出已经不存在的缓存数据，将其从内存中删除
+         ScanOptions scanOptions = ScanOptions.scanOptions().match("dish_*").count(100).build();
+         //使用迭代器进行循环扫描判断数据库中的数据，因为是分批的，所以不会产生任何的内存溢出问题
+         try(Cursor<String>cursor=redisTemplate.scan(scanOptions))
+         {
+             while(cursor.hasNext())
+             {
+                 //数据库中的key 与内存中的启用分类名单比对
+                 String key=cursor.next();
+                 //获取该缓存数据的分类id
+                 Long categoryId=Long.parseLong(key.substring(key.indexOf("_")+1));
+                 //如果数据库中的数据与内存中的数据不一致，则说明内存中的缓存已经是脏缓存，需要删除
+                 if(!validCategory.contains(categoryId))
+                 {
+                     redisTemplate.delete(key);
+                     deletedCount++;
+                     log.info("删除脏缓存:{}",key);
+                 }
+
+             }
+             log.info("清理过期数据完成,共删除{}个脏缓存",deletedCount);
+         }
+         catch (Exception e)
+         {
+             log.error("清理过期数据失败:{}",e);
+         }
+        finally {
+            log.info("删除方法程序执行完毕");
+         }
+    }
     
     // TODO: 【数据统计】每天凌晨 4 点执行
     // 练习目标：汇总昨日营业数据并缓存
@@ -109,13 +146,15 @@ public class MyTask {
     // 4. value: 用户ID
     // 5. 移除超过 30 分钟未活跃的用户
     // 提示：使用 removeRangeByScore 清理过期用户
-    // @Scheduled(cron = "0 */5 * * * ?")
-    // public void countOnlineUsers() {
-    //     log.info("统计在线用户...");
-    //     // TODO: 实现在线用户统计
-    //     // long expireTime = System.currentTimeMillis() - 30 * 60 * 1000;
-    //     // redisTemplate.opsForZSet().removeRangeByScore("online:users", 0, expireTime);
-    //     // Long count = redisTemplate.opsForZSet().zCard("online:users");
-    //     // log.info("当前在线用户数：{}", count);
-    // }
+    @Scheduled(cron = "0 */5 * * * ?")
+     public void countOnlineUsers() {
+         log.info("统计在线用户...");
+         // TODO: 实现在线用户统计
+        //得到30分钟前的用户活跃状态戳
+       Long expireTime= System.currentTimeMillis()-30*60*1000;
+       //删除超过30分钟未活跃的用户
+       redisTemplate.opsForZSet().removeRangeByScore("online:users", 0, expireTime);
+       Long count=redisTemplate.opsForZSet().zCard("online:users");
+       log.info("当前在线用户数:{}",count);
+     }
 }

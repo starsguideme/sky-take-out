@@ -7,6 +7,7 @@ import com.sky.utils.JwtUtil;
 import io.jsonwebtoken.Claims;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -18,6 +19,8 @@ import javax.servlet.http.HttpServletResponse;
 public class JwtTokenUserInterceptor implements HandlerInterceptor {
     @Autowired
     private JwtProperties jwtProperties;
+    @Autowired
+    private RedisTemplate redisTemplate;
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception
     {
         if(!(handler instanceof HandlerMethod))
@@ -28,10 +31,17 @@ public class JwtTokenUserInterceptor implements HandlerInterceptor {
             Claims claims = JwtUtil.parseJWT(jwtProperties.getUserSecretKey(), token);
             Long userId = Long.valueOf(claims.get(JwtClaimsConstant.USER_ID).toString());
             log.info("当前用户id:{}", userId);
+            //通过使用Zset的方式来记录用户当前活跃的状态
+            redisTemplate.opsForZSet().add(
+                    "online:users",
+                    userId.toString(),
+                    System.currentTimeMillis());
             BaseContext.setCurrentId(userId);
+
             return true;
         }catch (Exception ex)
         {
+            log.error("用户token校验失败:{}", ex.getMessage());  // ← 加这行
             response.setStatus(401);
             return false;
         }

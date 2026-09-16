@@ -4,7 +4,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 
 @Configuration
@@ -84,5 +87,14 @@ public class ThreadPoolConfig {
             TaskExecutor.initialize();
             return TaskExecutor;
         }
-
+    @Bean(name = "taskScheduler")   // 名字用 taskScheduler = Spring 默认找调度器的名字
+    public ThreadPoolTaskScheduler taskScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("sky-scheduler-");   // 线程有名字了，下次一看便知
+        // 容器关闭时：先等正在跑的任务完成（最多 60 秒）再关 → 不会撞已关的连接池
+        scheduler.setWaitForTasksToCompleteOnShutdown(true);
+        scheduler.setAwaitTerminationSeconds(60);
+        return scheduler;
+    }
 }

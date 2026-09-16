@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import com.github.pagehelper.Page;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,8 +66,7 @@ public class UserOrderServiceImpl implements UserOrderService {
     @Autowired
     private static final long TimeOut=5000L;
     @Resource
-    private ScheduledExecutorService scheduledExecutorService=
-            Executors.newSingleThreadScheduledExecutor();
+    private TaskScheduler taskScheduler;
     private final AtomicLong orderSeq=new AtomicLong(0);
     @Autowired
     @Qualifier("redisTemplate")
@@ -99,9 +100,8 @@ public class UserOrderServiceImpl implements UserOrderService {
             throw new OrderBusinessException("请勿重复下单");
         submitCache.put(userId,now);
         // 5秒后清除缓存，允许用户再次下单
-        scheduledExecutorService.schedule(()->{
-            submitCache.remove(userId);
-        },TimeOut, TimeUnit.MILLISECONDS);
+        taskScheduler.schedule(() -> submitCache.remove(userId),
+                Instant.now().plusMillis(TimeOut));
         // 4. 将LinkedHashMap转换为ShoppingCart对象
         List<ShoppingCart> cartList = objectList.stream()
                 .map(obj -> {
