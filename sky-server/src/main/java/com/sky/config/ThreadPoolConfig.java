@@ -2,99 +2,95 @@ package com.sky.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 
 @Configuration
 @EnableAsync
 public class ThreadPoolConfig {
-    @Bean(name="orderTaskExecutor")
-    public ThreadPoolTaskExecutor orderTaskExecutor() {
-        //设置订单的并发线程池
-        ThreadPoolTaskExecutor TaskExecutor = new ThreadPoolTaskExecutor();
-        TaskExecutor.setCorePoolSize(3);
-        TaskExecutor.setMaxPoolSize(5);
-        TaskExecutor.setQueueCapacity(20);
-        TaskExecutor.setThreadNamePrefix("order-task-");
-        TaskExecutor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
-        //设置线程池的处于等待时期的活跃时间，超过这个时间，线程会被释放
-        TaskExecutor.setAllowCoreThreadTimeOut(true);
-        TaskExecutor.setKeepAliveSeconds(60);
-        //线程池关闭时会等待线程池中的所有线程都进行关闭后才会关闭
-        TaskExecutor.setWaitForTasksToCompleteOnShutdown(true);
-        TaskExecutor.setAwaitTerminationSeconds(60);
-        TaskExecutor.initialize();
-        return TaskExecutor;
-     }
-     @Bean(name="reportTaskExecutor")
 
-     public ThreadPoolTaskExecutor reportTaskExecutor() {
-         ThreadPoolTaskExecutor TaskExecutor = new ThreadPoolTaskExecutor();
-         TaskExecutor.setCorePoolSize(2);
-         TaskExecutor.setMaxPoolSize(3);
-         TaskExecutor.setQueueCapacity(10);
-         TaskExecutor.setThreadNamePrefix("report-task-");
-         TaskExecutor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
-         TaskExecutor.setWaitForTasksToCompleteOnShutdown(true);
-         TaskExecutor.setAwaitTerminationSeconds(60);
-         //设置线程池的处于等待时期的活跃时间，超过这个时间，线程会被释放
-         TaskExecutor.setAllowCoreThreadTimeOut(true);
-         TaskExecutor.setKeepAliveSeconds(60);
-         //线程池关闭时会等待线程池中的所有线程都进行关闭后才会关闭
-         TaskExecutor.setWaitForTasksToCompleteOnShutdown(true);
-         TaskExecutor.setAwaitTerminationSeconds(60);
-         TaskExecutor.initialize();
-         return TaskExecutor;
-     }
-     @Bean(name="commonTaskExecutor")
-     public ThreadPoolTaskExecutor commonTaskExecutor() {
-         ThreadPoolTaskExecutor TaskExecutor = new ThreadPoolTaskExecutor();
-         TaskExecutor.setCorePoolSize(2);
-         TaskExecutor.setMaxPoolSize(4);
-         TaskExecutor.setQueueCapacity(8);
-         TaskExecutor.setThreadNamePrefix("common-task-");
-         TaskExecutor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
-         //设置线程池的处于等待时期的活跃时间，超过这个时间，线程会被释放
-         TaskExecutor.setAllowCoreThreadTimeOut(true);
-         TaskExecutor.setKeepAliveSeconds(60);
-         //线程池关闭时会等待线程池中的所有线程都进行关闭后才会关闭
-         TaskExecutor.setWaitForTasksToCompleteOnShutdown(true);
-         TaskExecutor.setAwaitTerminationSeconds(60);
-         TaskExecutor.initialize();
-         return TaskExecutor;
-     }
-     @Bean(name="stateTaskExecutor")
-        public ThreadPoolTaskExecutor stateTaskExecutor() {
-            ThreadPoolTaskExecutor TaskExecutor = new ThreadPoolTaskExecutor();
-            TaskExecutor.setCorePoolSize(2);
-            TaskExecutor.setMaxPoolSize(3);
-            TaskExecutor.setQueueCapacity(6);
-            TaskExecutor.setThreadNamePrefix("state-task-");
-            //使用拒绝策略。目的是当线程池的线程数达到最大值时，新的任务会被拒绝执行。CallerRunsPolicy策略会将任务回退到调用者线程中执行，从而减缓任务提交的速度。
-            TaskExecutor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
-            //设置线程池的处于等待时期的活跃时间，超过这个时间，线程会被释放
-            TaskExecutor.setAllowCoreThreadTimeOut(true);
-            TaskExecutor.setKeepAliveSeconds(60);
-            //线程池关闭时会等待线程池中的所有线程都进行关闭后才会关闭
-            TaskExecutor.setWaitForTasksToCompleteOnShutdown(true);
-            TaskExecutor.setAwaitTerminationSeconds(60);
-            //初始化线程池
-            TaskExecutor.initialize();
-            return TaskExecutor;
-        }
-    @Bean(name = "taskScheduler")   // 名字用 taskScheduler = Spring 默认找调度器的名字
+    /**
+     * 构建 ThreadPoolTaskExecutor 的公共方法
+     * 4 个线程池只有 core/max/queue/prefix 不同，其余配置完全一致
+     */
+    private ThreadPoolTaskExecutor buildExecutor(int corePoolSize,
+                                                 int maxPoolSize,
+                                                 int queueCapacity,
+                                                 String threadNamePrefix) {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(corePoolSize);
+        executor.setMaxPoolSize(maxPoolSize);
+        executor.setQueueCapacity(queueCapacity);
+        executor.setThreadNamePrefix(threadNamePrefix);
+
+        // 队列满、线程也满时，回退到调用者线程执行，减缓任务提交速度
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+
+        // 空闲线程超过 keepAliveSeconds 会被释放
+        executor.setAllowCoreThreadTimeOut(true);
+        executor.setKeepAliveSeconds(60);
+
+        // 容器关闭时：等待正在执行的任务完成（最多 60 秒）再关闭
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(60);
+
+        // 不用手动 initialize()，Spring 会自动调用 afterPropertiesSet()
+        return executor;
+    }
+
+    /**
+     * 订单相关异步任务
+     */
+    @Bean(name = "orderTaskExecutor")
+    @Primary   // 作为 @Async 默认执行器，避免 @EnableAsync 找不到默认 Bean
+    public ThreadPoolTaskExecutor orderTaskExecutor() {
+        return buildExecutor(3, 5, 20, "order-task-");
+    }
+
+    /**
+     * 报表相关异步任务
+     */
+    @Bean(name = "reportTaskExecutor")
+    public ThreadPoolTaskExecutor reportTaskExecutor() {
+        return buildExecutor(2, 3, 10, "report-task-");
+    }
+
+    /**
+     * 通用异步任务
+     */
+    @Bean(name = "commonTaskExecutor")
+    public ThreadPoolTaskExecutor commonTaskExecutor() {
+        return buildExecutor(2, 4, 8, "common-task-");
+    }
+
+    /**
+     * 状态相关异步任务
+     */
+    @Bean(name = "stateTaskExecutor")
+    public ThreadPoolTaskExecutor stateTaskExecutor() {
+        return buildExecutor(2, 3, 6, "state-task-");
+    }
+
+    /**
+     * 定时任务调度器
+     * 名字用 taskScheduler，Spring 默认找这个
+     * poolSize 从 1 提到 4，避免某个定时任务执行过久阻塞其他定时任务
+     */
+    @Bean(name = "taskScheduler")
     public ThreadPoolTaskScheduler taskScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setPoolSize(1);
-        scheduler.setThreadNamePrefix("sky-scheduler-");   // 线程有名字了，下次一看便知
-        // 容器关闭时：先等正在跑的任务完成（最多 60 秒）再关 → 不会撞已关的连接池
+        scheduler.setPoolSize(4);
+        scheduler.setThreadNamePrefix("sky-scheduler-");
+
+        // 容器关闭时：先等正在跑的任务完成（最多 60 秒）再关
         scheduler.setWaitForTasksToCompleteOnShutdown(true);
         scheduler.setAwaitTerminationSeconds(60);
+
+        // 同样不用手动 initialize()
         return scheduler;
     }
 }

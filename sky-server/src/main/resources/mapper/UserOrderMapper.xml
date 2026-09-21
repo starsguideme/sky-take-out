@@ -189,7 +189,7 @@
     </select>
     <select id="getHourlyStatus" resultType="java.util.Map">
         select  count(id) as orderCount,
-            avg(amount) as avgPrice,
+            round(avg(amount),2) as avgPrice,
             sum(amount) as turnover,
             count(case when status = 5 then 1 end) as validOrderCount
         from orders where order_time between #{startTime} and #{endTime}

@@ -1,5 +1,6 @@
 package com.sky.service.impl;
 
+import com.sky.RedisConstant.Constant;
 import com.sky.service.InventoryService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -28,14 +29,16 @@ public class InventoryServiceImpl implements InventoryService {
             "end";
 
     @Override
-    public boolean decrement(Long productId, int amount) {
-        String key = "stock:" + productId;
+    public int decrement(Long productId, int amount) {
+        String key = Constant.STOCK_DISH + productId;
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         script.setScriptText(DECR_LUA);
         script.setResultType(Long.class);
         Long res = stringRedisTemplate.execute(script, Collections.singletonList(key), String.valueOf(amount));
-        if(res == null) return false;
-        if(res == 1L) return true;
-        return false;
+        if (res == null) {
+            return STOCK_ERROR;      // 脚本没执行成功（连接 / 超时等）
+        }
+        // Lua 原样返回：1 = 扣减成功、0 = 库存不足、-1 = key 不存在（未初始化）
+        return res.intValue();
     }
 }

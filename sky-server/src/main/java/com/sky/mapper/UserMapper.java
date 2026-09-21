@@ -25,4 +25,8 @@ public interface UserMapper {
                                                @Param("endTime")LocalDateTime endTime);
 
     Integer countByMap(Map map);
+    //统计今天的新增用户
+    @Select("select count(*) from user where create_time between  #{beginTime} and #{endTime}")
+    Integer countNewUser(@Param("beginTime")LocalDateTime beginTime,
+                         @Param("endTime")LocalDateTime endTime);
 }

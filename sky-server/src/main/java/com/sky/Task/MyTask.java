@@ -1,5 +1,13 @@
 package com.sky.Task;
+import com.sky.RedisConstant.Constant;
+import com.sky.constant.StatusConstant;
+import com.sky.entity.Category;
+import com.sky.entity.Dish;
 import com.sky.mapper.CategoryMapper;
+import com.sky.mapper.UserMapper;
+import com.sky.mapper.UserOrderMapper;
+import com.sky.service.DishService;
+import com.sky.vo.DishVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.Cursor;
@@ -9,8 +17,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.util.Date;
-import java.util.Set;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -24,7 +34,13 @@ public class MyTask {
     private RedisTemplate redisTemplate;
     @Autowired
     private CategoryMapper categoryMapper;
-    
+    @Autowired
+    private UserMapper userMapper;
+    @Autowired
+    private UserOrderMapper userOrderMapper;
+    @Autowired
+    private DishService dishService;
+
     @Scheduled(cron = "0 0 1 * * ?")//指定任务的执行时间
     public void executeTask() {
         log.info("开始执行定时任务:{}",new Date());
@@ -37,19 +53,36 @@ public class MyTask {
     // 2. 查询每个分类下的热门菜品（前 10 个）
     // 3. 写入 Redis 缓存，设置 2 小时过期
     // 提示：使用 redisTemplate.opsForValue().set(key, value, timeout, TimeUnit)
-    // @Scheduled(cron = "0 0 3 * * ?")
-    // public void cachePreheat() {
-    //     log.info("开始缓存预热...");
-    //     // TODO: 实现缓存预热逻辑
-    //     // List<Category> categories = categoryMapper.list();
-    //     // for (Category category : categories) {
-    //     //     if (category.getStatus() == 1) {
-    //     //         List<DishVO> dishes = dishMapper.listByCategory(category.getId());
-    //     //         String key = "dish:" + category.getId();
-    //     //         redisTemplate.opsForValue().set(key, dishes, 2, TimeUnit.HOURS);
-    //     //     }
-    //     // }
-    // }
+     @Scheduled(cron = "0 0 3 * * ?")
+     public void cachePreheat() {
+        //1. 开始查询数据
+         List<Category> categories =categoryMapper.list(null);
+         //数据为空则说明没有任何数据,直接返回空数据即可
+         if(categories==null||categories.isEmpty()) {
+             log.info("缓存预热结束：没有启用的分类");
+             return;
+         }
+         //2. 查询链表中的内容，如果此时的菜品的分类ID不为1(1是启用状态)则跳过
+         int count=0;
+         for(Category category:categories)
+         {
+             if(!Integer.valueOf(1).equals(category.getType()))
+                 continue;
+             //3. 此时链表中一定会有已启用的数据，记录其id与当前是否已启用的状态
+             Dish condition=new Dish();
+             condition.setCategoryId(category.getId());
+             //只取起售中的菜品，与 DishController 保持一致
+             condition.setStatus(StatusConstant.ENABLE);
+             //然后封装进一个链表中
+             List<DishVO> dishes = dishService.listWithFlavor(condition);
+             //记录下缓存菜品的启用id，并为其设置一个过期时间
+             String key=Constant.DISH+category.getId();
+             redisTemplate.opsForValue().set(key,dishes,12,TimeUnit.HOURS);
+             count++;
+             log.info("预热完成: key={}, size={}", key, dishes.size());
+         }
+         log.info("缓存预热结束，共预热 {} 个分类", count);
+     }
     
     // TODO: 【销量排行榜】每小时执行一次
     // 练习目标：统计菜品销量排行榜，使用 Redis ZSET
@@ -126,16 +159,34 @@ public class MyTask {
     // 2. 缓存到 Redis
     // 3. key: stats:daily:{date}
     // 提示：使用 Hash 结构存储多个统计指标
-    // @Scheduled(cron = "0 0 4 * * ?")
-    // public void aggregateDailyStats() {
-    //     log.info("开始汇总昨日营业数据...");
-    //     // TODO: 实现数据统计逻辑
-    //     // LocalDate yesterday = LocalDate.now().minusDays(1);
-    //     // String key = "stats:daily:" + yesterday;
-    //     // redisTemplate.opsForHash().put(key, "turnover", turnover);
-    //     // redisTemplate.opsForHash().put(key, "orderCount", orderCount);
-    //     // redisTemplate.expire(key, 30, TimeUnit.DAYS);
-    // }
+    @Scheduled(cron="0 0 4 * * *")
+    public void aggregateDailyStats(){
+        try {
+            log.info("开始汇总昨日营业数据...");
+            //获取到昨天的信息
+            LocalDate yesterday=LocalDate.now().minusDays(1);
+            LocalDateTime beginTime=LocalDateTime.of(yesterday, LocalTime.MIN);
+            LocalDateTime endTime=LocalDateTime.of(yesterday,LocalTime.MAX);
+            //开始计算昨天一天的数据
+            Map<String,Object>orderStats=userOrderMapper.getHourlyStatus(beginTime,endTime);
+            Integer newUser= userMapper.countNewUser(beginTime,endTime);
+            //用哈希表记录下用户的信息
+            String key= Constant.STATS_DAILY+yesterday;
+            Map<String,Object>data=new HashMap<>();
+            data.put("turnover",orderStats.get("turnover"));
+            data.put("orderCount",orderStats.get("orderCount"));
+            data.put("validOrderCount",orderStats.get("validOrderCount"));
+            data.put("avgPrice",orderStats.get("avgPrice"));
+            data.put("newUsers",newUser);
+            //将新增用户的数据放入到内存中，并为其设置过期时间
+            redisTemplate.opsForHash().putAll(key,data);
+            redisTemplate.expire(key,30,TimeUnit.DAYS);
+            //打印出昨天的数据
+            log.info("昨日({})营业数据汇总完成：{}", yesterday, data);
+        } catch (Exception e) {
+           log.error("汇总数据失败",e);
+        }
+    }
     
     // TODO: 【在线用户统计】每 5 分钟执行一次
     // 练习目标：统计当前在线用户数

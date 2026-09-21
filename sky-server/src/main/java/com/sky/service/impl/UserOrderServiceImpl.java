@@ -484,7 +484,6 @@ public class UserOrderServiceImpl implements UserOrderService {
      *
      * @return
      */
-    @Bean
     public OrderStatisticsVO statistics() {
 //        //根据状态，分别查询出待接单、待派送、派送中的订单数量
 //        Integer toBeConfirmed = userOrderMapper.countStatus(Orders.TO_BE_CONFIRMED);

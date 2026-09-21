@@ -5,10 +5,7 @@ import com.sky.Annotation.AutoFill;
 import com.sky.enumeration.OperationType;
 import com.sky.dto.CategoryPageQueryDTO;
 import com.sky.entity.Category;
-import org.apache.ibatis.annotations.Delete;
-import org.apache.ibatis.annotations.Insert;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.*;
 
 import java.util.List;
 import java.util.Set;
@@ -56,4 +53,6 @@ public interface CategoryMapper {
     //查询目标菜单名称的id，判断该菜单的状态，如果是停用或不存在则返回NULL并尝试删除这个缓存
     @Select("select id from category where status = 1")
     Set<Long> listEnableIds();
+
+    List<Category> listAll(@Param("type") Integer type);
 }

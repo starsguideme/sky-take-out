@@ -7,4 +7,5 @@ public class Constant {
     public static final String DISH="dish_";
     public static final String SETMEAL="setmeal_";
     public static final String DISH_RANK="dish_rank";
+    public static final String STATS_DAILY="stats_daily:";
 }

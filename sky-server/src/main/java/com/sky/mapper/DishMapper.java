@@ -59,7 +59,7 @@ public interface DishMapper {
      */
   List<Dish> list(Dish dish);
 
-  List<Dish> listByConditon(Dish dish);
+  List<Dish> listByCondition(Dish dish);
   /**
      * 根据销量排序
      * @param begin
@@ -77,5 +77,16 @@ public interface DishMapper {
   Integer countByMap(Map map);
  void recoverId(@Param("dish_id")Long dish_id,@Param("number")long  number);
 
-    void recoverStock(Long dishId, Integer number);
+    /**
+     * 扣减库存（防超卖）：仅当 stock >= number 时才更新
+     * 走的是 SQL 条件更新的乐观锁思路，不依赖版本号
+     * @return 影响行数：1 = 扣减成功；0 = 库存不足（WHERE 条件未命中，未更新）
+     */
+    int decreaseStock(@Param("dishId") Long dishId, @Param("number") Integer number);
+
+    /**
+     * 恢复库存（订单取消 / 超时未支付时回补）
+     * @return 影响行数
+     */
+    int recoverStock(@Param("dishId") Long dishId, @Param("number") Integer number);
 }

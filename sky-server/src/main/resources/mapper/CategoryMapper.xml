@@ -49,4 +49,15 @@
         </if>
         order by sort asc,create_time desc
     </select>
+
+    <select id="listAll" resultType="com.sky.entity.Category">
+        select * from category
+        <where>
+            <if test="type != null">
+                and type = #{type}
+            </if>
+        </where>
+        order by sort asc, create_time desc
+    </select>
+
 </mapper>

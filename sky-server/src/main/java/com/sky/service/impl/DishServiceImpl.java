@@ -133,7 +133,7 @@ public class DishServiceImpl implements DishService {
      * @return
      */
     public List<DishVO> listWithFlavor(Dish dish) {
-        List<Dish> dishList = dishMapper.listByConditon(dish);
+        List<Dish> dishList = dishMapper.listByCondition(dish);
         List<DishVO> dishVOList = new ArrayList<>();
         for (Dish d : dishList) {
             DishVO dishVO = new DishVO();

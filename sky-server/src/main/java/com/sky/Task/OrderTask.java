@@ -337,7 +337,7 @@ public class OrderTask {
     // 4. 设置过期时间 24 小时
     //
     // 代码框架：
-     @Scheduled(cron = "* * 2 * * ?") // 两小时执行一次
+     @Scheduled(cron = "0 0 0/2 * * ?") // 两小时执行一次
     public void aggregateHourlyOrderStats() {
         //开始计算
         log.info("开始统计订单数据:{}", LocalDateTime.now());
@@ -369,7 +369,8 @@ public class OrderTask {
     // 前端使用：
     // 管理端首页直接读取 Redis 缓存，无需查询数据库
 
-    // TODO: 【数据同步】定时同步 Redis 和数据库，保证数据一致性
+    // TODO: 【库存同步】DB → Redis，只补缺失的 key（setIfAbsent），保证 Redis 有库存可用
+//       —— 注意：不能无条件覆盖，否则会把刚扣掉的库存刷回去 → 超卖
     // ========================================
     // 练习目标：定期将 Redis 中的购物车、库存等数据同步到数据库
     //

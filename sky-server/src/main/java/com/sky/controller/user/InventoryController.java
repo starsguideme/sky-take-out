@@ -24,8 +24,20 @@ public class InventoryController {
     public Result<Boolean> decrement(@RequestBody Map<String, Object> body){
         Long productId = Long.valueOf(body.get("productId").toString());
         Integer amount = Integer.valueOf(body.get("amount").toString());
-        boolean ok = inventoryService.decrement(productId, amount);
-        if(ok) return Result.success(true);
-        return Result.error("库存不足或扣减失败");
+        if(productId==null)return Result.error("产品信息为空");
+        if(amount==null)return Result.error("不能使用空数据");
+        int code = inventoryService.decrement(productId, amount);
+        switch (code) {
+            case InventoryService.STOCK_OK:
+                return Result.success(true);
+            case InventoryService.STOCK_NOT_ENOUGH:
+                // 正常业务分支：提示用户即可
+                return Result.error("库存不足");
+            case InventoryService.STOCK_NOT_INIT:
+                // 系统故障：Redis 里没有这个 key —— 说明同步没做 / key 被清空，需要告警
+                return Result.error("库存未初始化，请先执行库存同步");
+            default:
+                return Result.error("库存服务异常");
+        }
     }
 }
