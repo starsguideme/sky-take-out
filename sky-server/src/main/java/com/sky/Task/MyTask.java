@@ -7,6 +7,7 @@ import com.sky.mapper.CategoryMapper;
 import com.sky.mapper.UserMapper;
 import com.sky.mapper.UserOrderMapper;
 import com.sky.service.DishService;
+import com.sky.service.InventorySyncService;
 import com.sky.vo.DishVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,10 +41,25 @@ public class MyTask {
     private UserOrderMapper userOrderMapper;
     @Autowired
     private DishService dishService;
+    @Autowired
+    private InventorySyncService inventorySyncService;
 
     @Scheduled(cron = "0 0 1 * * ?")//指定任务的执行时间
     public void executeTask() {
         log.info("开始执行定时任务:{}",new Date());
+    }
+
+    /**
+     * 库存同步兜底：把 Redis 中缺失的库存 key 补回来（只补缺失，setIfAbsent 不会覆盖已有值）
+     * 触发场景：Redis 宕机 / 缓存被清 / 新菜品入库后缓存未初始化
+     * 频率：每小时一次 —— 该操作只补缺失、代价极低
+     */
+    @Scheduled(cron = "0 0 * * * ?")
+    public void inventorySyncTask() {
+        int filled = inventorySyncService.fillMissing();
+        if (filled > 0) {
+            log.info("库存同步兜底：本次补了 {} 条", filled);
+        }
     }
     
     // TODO: 【缓存预热】每天凌晨 3 点执行

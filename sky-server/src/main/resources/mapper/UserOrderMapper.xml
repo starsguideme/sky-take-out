@@ -201,11 +201,10 @@
           AND cancel_reason LIKE '%超时%'
           AND (stock_restored = 0 OR stock_restored IS NULL)
     </select>
-<!--    实现markStockRestored-->
-<!--    给数据字段加上标记 0表示已恢复 1表示未恢复-->
-    <update id="markStockRestored" >
-     update orders
-      set StockRestored = 1
-      where id=#{orderID}
+<!-- 标记订单的库存已恢复：1 = 已恢复，0 = 未恢复（selectCanceledOrderToday 按 0/NULL 过滤待处理订单） -->
+    <update id="markStockRestored">
+        update orders
+        set stock_restored = 1
+        where id = #{orderId}
     </update>
 </mapper>

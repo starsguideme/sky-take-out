@@ -77,7 +77,11 @@ List<Orders> selectCanceledOrderToday(
     @Param("cancelledStatus") Integer cancelledStatus
 );
 
-    void markStockRestored(@Param("status")Integer  status);
+    /**
+     * 标记订单的库存已恢复（幂等依据，防止定时任务重复恢复导致库存虚增）
+     * @param orderId 订单 id
+     */
+    void markStockRestored(@Param("orderId") Long orderId);
 
     List<Map<String, Object>> getDailyTurnOver(
             @Param("beginTime") LocalDateTime beginTime,

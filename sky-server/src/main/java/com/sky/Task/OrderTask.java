@@ -244,77 +244,62 @@ public class OrderTask {
     // 5. 记录恢复日志
     //
     // 代码框架：
-//    @Scheduled(cron = "0 0 */2 * * ?") // 每 2 小时执行一次
-//    @Transactional
-//    public void recoverStock() {
-//        log.info("开始恢复超时订单的库存...{}", LocalDateTime.now());
-//
-//        try {
-//            // 查询最近 2 小时内被取消的订单
-//            LocalDateTime beginTime = LocalDateTime.now().minusHours(2);
-//            LocalDateTime endTime = LocalDateTime.now();
-//            List<Orders> orders = userOrderMapper.selectCanceledOrderToday(
-//                beginTime, endTime, Orders.CANCELLED
-//            );
-//
-//            // 如果没有订单则返回
-//            if (orders == null || orders.isEmpty()) {
-//                log.info("最近 2 小时没有取消的订单，跳过库存恢复");
-//                return;
-//            }
-//
-//            log.info("发现 {} 个取消的订单，开始恢复库存", orders.size());
-//            log.info("正在恢复 {} 个订单的库存...", orders.size());
-//            // 记录恢复成功和失败的订单数
-//            int successCount=0;
-//            int failCount=0;
-//            // 遍历订单，恢复库存
-//            for (Orders order : orders) {
-//                List<OrderDetail> orderDetails = userOrderDetailMapper.getOrderId(order.getId());
-//
-//                if (orderDetails != null && !orderDetails.isEmpty()) {
-//                    for (OrderDetail orderDetail : orderDetails) {
-//                        Long dishId = orderDetail.getDishId();
-//                        Integer number = orderDetail.getNumber();
-//
-//                        if (dishId != null && number != null && number > 0) {
-//                            // 恢复数据库库存
-//                            dishMapper.recoverStock(dishId, number);
-//                            log.info("恢复数据库库存：商品 ID={}, 数量={}", dishId, number);
-//
-//                            // 恢复 Redis 库存
-//                            String stockKey = Constant.STOCK_DISH + dishId;
-//
-//                            // 判断 Redis 中是否有该库存 Key
-//                            if (Boolean.TRUE.equals(redisTemplate.hasKey(stockKey))) {
-//                                // 增加库存数量
-//                                redisTemplate.opsForValue().increment(stockKey, number);
-//
-//                                // 设置过期时间为 24 小时，防止内存无限增长
-//                                redisTemplate.expire(stockKey, 24, TimeUnit.HOURS);
-//
-//                                log.info("恢复 Redis 库存成功：商品 ID={}", dishId);
-//                                successCount++;
-//
-//                            }
-//
-//                        }
-//
-//                    }
-//                }
-//                failCount++;
-//                // 使用mysql的字段方式来确保数据的幂等性
-//                //必须设置在最外层 因为他需要是对这个单号进行幂等性的判断
-//                userOrderMapper.markStockRestored(Math.toIntExact(order.getId()));
-//                log.info("订单 {} 的库存恢复完成", order.getId());
-//                log.info("成功恢复 {} 个订单的库存", successCount);
-//                log.info("失败恢复 {} 个订单的库存", failCount);
-//            }
-//        } catch (Exception e) {
-//            log.error("库存恢复失败", e);
-//            throw new RuntimeException("库存恢复失败");
-//        }
-//    }
+    @Scheduled(cron = "0 0 */2 * * ?") // 每 2 小时执行一次
+    @Transactional
+    public void recoverStock() {
+        log.info("开始恢复超时订单的库存...{}", LocalDateTime.now());
+
+        // 查询最近 2 小时内被取消的订单（XML 内已按 stock_restored = 0/NULL 过滤，天然幂等）
+        LocalDateTime beginTime = LocalDateTime.now().minusHours(2);
+        LocalDateTime endTime = LocalDateTime.now();
+        List<Orders> orders = userOrderMapper.selectCanceledOrderToday(
+                beginTime, endTime, Orders.CANCELLED);
+
+        if (orders == null || orders.isEmpty()) {
+            log.info("最近 2 小时没有待恢复库存的取消订单，跳过");
+            return;
+        }
+
+        log.info("发现 {} 个取消的订单，开始恢复库存", orders.size());
+        int successCount = 0;
+        int failCount = 0;
+
+        for (Orders order : orders) {
+            // 单个订单失败不影响其它订单：失败则不写幂等标记，下一轮会重新捞出来
+            try {
+                List<OrderDetail> orderDetails = userOrderDetailMapper.getByOrderId(order.getId());
+
+                if (orderDetails != null) {
+                    for (OrderDetail orderDetail : orderDetails) {
+                        Long dishId = orderDetail.getDishId();
+                        Integer number = orderDetail.getNumber();
+                        if (dishId == null || number == null || number <= 0) {
+                            continue;
+                        }
+
+                        // 1. 恢复数据库库存（权威数据，必须成功）
+                        dishMapper.recoverStock(dishId, number);
+
+                        // 2. 恢复 Redis 库存（副本）—— key 不存在就不动，交给库存同步兜底任务补
+                        String stockKey = Constant.STOCK_DISH + dishId;
+                        if (Boolean.TRUE.equals(redisTemplate.hasKey(stockKey))) {
+                            redisTemplate.opsForValue().increment(stockKey, number);
+                            redisTemplate.expire(stockKey, 24, TimeUnit.HOURS);
+                        }
+                    }
+                }
+
+                // 3. 幂等标记：无论有无明细，处理过就标记 —— 否则空明细订单会每轮被反复捞出
+                userOrderMapper.markStockRestored(order.getId());
+                successCount++;
+            } catch (Exception e) {
+                failCount++;
+                log.error("订单 {} 库存恢复失败，留待下轮重试", order.getId(), e);
+            }
+        }
+
+        log.info("库存恢复完成：成功 {} 单，失败 {} 单", successCount, failCount);
+    }
 
     // 注意事项：
     // 1. 需要添加恢复库存的 SQL 方法
