@@ -40,7 +40,7 @@ public class DishController {
         log.info("redis key:{}", key);
         // 判断缓存中是否存在数据, 如果存在则直接返回
         List<DishVO> list = (List<DishVO>) redisTemplate.opsForValue().get(key);
-                if (list != null && list.size() > 0) {
+        if (list != null && list.size() > 0) {
             log.info("从redis缓存中获取数据");
             return Result.success(list);
         }
