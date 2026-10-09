@@ -43,11 +43,7 @@ public class MyTask {
     private DishService dishService;
     @Autowired
     private InventorySyncService inventorySyncService;
-
-    @Scheduled(cron = "0 0 1 * * ?")//指定任务的执行时间
-    public void executeTask() {
-        log.info("开始执行定时任务:{}",new Date());
-    }
+    
 
     /**
      * 库存同步兜底：把 Redis 中缺失的库存 key 补回来（只补缺失，setIfAbsent 不会覆盖已有值）

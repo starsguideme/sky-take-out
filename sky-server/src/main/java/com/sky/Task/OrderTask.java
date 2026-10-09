@@ -244,7 +244,7 @@ public class OrderTask {
     // 5. 记录恢复日志
     //
     // 代码框架：
-    @Scheduled(cron = "0 0 */2 * * ?") // 每 2 小时执行一次
+    @Scheduled(cron = "0 0 0/2 * * ?") // 每 2 小时执行一次
     @Transactional
     public void recoverStock() {
         log.info("开始恢复超时订单的库存...{}", LocalDateTime.now());
